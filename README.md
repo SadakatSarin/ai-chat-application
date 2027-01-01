@@ -13,7 +13,13 @@ The application allows users to create conversations, send messages to an AI ass
 - **REST API:** Built with FastAPI.
 - **Database Integration:** PostgreSQL with Psycopg.
 - **Dockerized Backend:** Run the API and database in separate containers.
+- **Docker Compose:** Manage multiple services using a single configuration file.
+- **Container Health Checks:** Monitor PostgreSQL readiness using Docker health checks.
+- **Service Dependencies:** Ensure the API starts only after PostgreSQL becomes healthy.
+- **Restart Policies:** Automatically restart containers after unexpected failures.
+- **Container Logging:** Monitor application and database logs using Docker Compose.
 - **Environment Variables:** Keep API keys and database credentials outside the source code.
+- **Persistent Storage:** Use Docker named volumes to preserve database data.
 
 ## Tech Stack
 
@@ -25,6 +31,7 @@ The application allows users to create conversations, send messages to an AI ass
 | Psycopg | PostgreSQL connection |
 | Groq API | AI response generation |
 | Docker | Containerization |
+| Docker Compose | Multi-container management |
 | Pydantic | Data validation |
 
 ## Project Structure
@@ -46,8 +53,10 @@ docker-fastapi-demo/
 ├── main.py
 ├── requirements.txt
 ├── Dockerfile
+├── compose.yaml
 ├── .dockerignore
 ├── .gitignore
+├── .env
 ├── update-api.ps1
 └── README.md
 ```
@@ -74,10 +83,17 @@ docker-fastapi-demo/
 
 ## Getting Started
 
+### Prerequisites
+
+- Python
+- Docker Desktop
+- Git
+
 ### 1. Clone the repository
 
 ```bash
 git clone https://github.com/SadakatSarin/ai-chat-application.git
+
 cd ai-chat-application
 ```
 
@@ -92,33 +108,155 @@ GROQ_API_KEY=your_groq_api_key
 
 Replace the example credentials with your own values.
 
-### 3. Build the Docker image
+**Important:** Never commit your `.env` file or expose your API keys on GitHub.
+
+### 3. Start the application using Docker Compose
+
+Build the API image and start both services:
 
 ```bash
-docker build -t my-fastapi-app .
+docker compose up -d --build
 ```
 
-### 4. Run the application
+Docker Compose automatically:
 
-Make sure PostgreSQL is running in a Docker container on the same Docker network as the API.
+- Builds the FastAPI Docker image.
+- Creates the application network.
+- Starts the PostgreSQL container.
+- Checks PostgreSQL health.
+- Starts the API after PostgreSQL becomes healthy.
+- Connects both services through the Compose network.
 
-Example:
+### 4. Check running containers
 
 ```bash
-docker run -d \
-  --name api \
-  --network mynetwork \
-  --env-file .env \
-  -p 8000:8000 \
-  my-fastapi-app
+docker compose ps
 ```
 
 ### 5. Access the API
 
-Once the application is running:
-
 - API: http://localhost:8000
 - Interactive API documentation: http://localhost:8000/docs
+
+## Docker Compose Configuration
+
+The project uses `compose.yaml` to manage the API and PostgreSQL services.
+
+### Health Checks
+
+PostgreSQL uses a health check:
+
+```yaml
+healthcheck:
+  test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+  interval: 5s
+  timeout: 5s
+  retries: 5
+  start_period: 10s
+```
+
+This periodically checks whether PostgreSQL is ready to accept connections.
+
+### Service Dependencies
+
+The API depends on PostgreSQL being healthy:
+
+```yaml
+depends_on:
+  db:
+    condition: service_healthy
+```
+
+This prevents the API from starting before the database is ready.
+
+### Restart Policies
+
+Both services use:
+
+```yaml
+restart: unless-stopped
+```
+
+This allows Docker to automatically restart containers after unexpected exits, unless they have been manually stopped.
+
+### Persistent Database Storage
+
+PostgreSQL uses a Docker named volume:
+
+```yaml
+volumes:
+  - postgres_data:/var/lib/postgresql/data
+```
+
+This keeps database data persistent even when the PostgreSQL container is removed and recreated.
+
+The volume is configured as external so Compose reuses the existing database volume.
+
+## Useful Docker Commands
+
+### Container Management
+
+```bash
+docker compose up -d
+docker compose up -d --build
+docker compose down
+docker compose ps
+docker compose restart
+```
+
+### Logs and Debugging
+
+```bash
+docker compose logs api
+docker compose logs db
+docker compose logs -f api
+docker compose logs --tail 20 api
+```
+
+### Container Access
+
+```bash
+docker compose exec api sh
+docker compose exec db pg_isready
+```
+
+### Environment Variables
+
+```bash
+docker compose exec api printenv DATABASE_URL
+```
+
+### Container Restart Policy
+
+```bash
+docker inspect api --format "{{.HostConfig.RestartPolicy.Name}}"
+```
+
+### Apply Configuration Changes
+
+```bash
+docker compose up -d --build --force-recreate
+```
+
+This recreates containers using the latest configuration.
+
+## Docker Networking
+
+Docker Compose creates a network for the application services.
+
+The API connects to PostgreSQL using the service name:
+
+```text
+db:5432
+```
+
+Instead of:
+
+```text
+localhost:5432
+```
+
+Docker Compose provides internal DNS resolution, allowing containers to communicate using service names.
 
 ## How Chat Memory Works
 
@@ -166,6 +304,8 @@ Each conversation can contain multiple messages.
 - Frontend chat interface
 - Conversation search
 - Production deployment
+- Multi-stage Docker builds
+- Kubernetes orchestration
 
 ## Author
 
@@ -175,4 +315,4 @@ GitHub: [@SadakatSarin](https://github.com/SadakatSarin)
 
 ---
 
-*Built as a hands-on project to learn backend development, REST APIs, PostgreSQL, AI integration, and Docker.*
+*Built as a hands-on project to learn backend development, REST APIs, PostgreSQL, AI integration, Docker, and container orchestration fundamentals.*
